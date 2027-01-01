@@ -1,0 +1,1892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Teacher Timetable Manager (Tr_seperate)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (xlsx) for Excel & CSV parsing and generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .modal-backdrop {
+      transition: opacity 0.2s ease-in-out;
+    }
+    .modal-panel {
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Clean Print Layout for Teacher Timetables */
+    @media print {
+      body {
+        background-color: #ffffff !important;
+        padding-bottom: 0 !important;
+      }
+      header,
+      footer,
+      #uploadSection,
+      #toolbarSection,
+      .no-print,
+      #teacherModal,
+      #mapperModal,
+      #deleteModal,
+      #toast {
+        display: none !important;
+      }
+      #printHeader {
+        display: block !important;
+      }
+      main {
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      #teacherListContainer {
+        display: block !important;
+      }
+      .teacher-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        box-shadow: none !important;
+        border: 1px solid #94a3b8 !important;
+        margin-bottom: 14px !important;
+        border-radius: 8px !important;
+      }
+      .teacher-card table {
+        min-width: 100% !important;
+      }
+      .teacher-card th,
+      .teacher-card td {
+        border-color: #cbd5e1 !important;
+        padding: 4px 6px !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-24">
+
+  <!-- Top Sticky Header -->
+  <header class="sticky top-0 z-30 bg-indigo-700 text-white shadow-md">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="bg-white/15 p-2 rounded-xl shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold leading-tight truncate">Timetable Manager</h1>
+          <p id="headerSubtitle" class="text-xs text-indigo-200 truncate">Tab: Tr_seperate • Days 1–6 • 0 Teachers</p>
+        </div>
+      </div>
+
+      <!-- Load Sample Tr_seperate Trigger -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="loadSampleTimetable()" class="px-2.5 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-800 border border-indigo-400/40 rounded-xl transition">
+          Load Sample Tr_seperate
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-4 pt-4 space-y-4">
+
+    <!-- Print-Only Header (Shown only during printing) -->
+    <div id="printHeader" class="hidden border-b-2 border-slate-800 pb-2 mb-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-lg font-extrabold text-slate-900">TEACHER TIMETABLE (Tr_seperate)</h1>
+          <p id="printFilterSummary" class="text-xs text-slate-600">All Teachers</p>
+        </div>
+        <p id="printDateText" class="text-xs text-slate-500"></p>
+      </div>
+    </div>
+
+    <!-- Step 1: Upload Excel / CSV Card -->
+    <section id="uploadSection" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 inline-flex items-center justify-center text-xs font-bold">1</span>
+            Upload Timetable File
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Fetches teachers & Days <strong class="text-slate-700">1, 2, 3, 4, 5, 6</strong> (P1–P8) from <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-700 font-semibold">Tr_seperate</code>
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="openMapperBtn" onclick="openColumnMapperModal()" class="hidden px-3 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold text-xs rounded-xl border border-amber-200 transition">
+            Adjust Columns
+          </button>
+          <label class="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 text-indigo-700 font-semibold text-sm rounded-xl border border-indigo-200 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span>Upload .xlsx / .xls / .csv</span>
+            <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(event)" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Format Detection Status Banner -->
+      <div id="formatBanner" class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 text-slate-600">
+          <span id="formatBadge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">Days 1–6 Layout</span>
+          <span id="fileInfoText">No file uploaded yet (ready for Tr_seperate)</span>
+        </div>
+        <span id="teacherCountBadge" class="font-bold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">0 Teachers</span>
+      </div>
+    </section>
+
+    <!-- Search, Filter & Add Teacher Toolbar -->
+    <section id="toolbarSection" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 space-y-3">
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <!-- Search Input -->
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input type="text" id="searchInput" oninput="renderTeacherList()" placeholder="Search teacher name, designation, or class..."
+            class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" />
+        </div>
+
+        <!-- Designation Filter -->
+        <select id="filterDesignation" onchange="renderTeacherList()"
+          class="px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="">All Designations</option>
+        </select>
+
+        <!-- Print Button (Prints searched/filtered teachers, or all if empty) -->
+        <button id="printBtn" onclick="printTimetables()"
+          class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-800 font-semibold text-sm rounded-xl border border-slate-200 transition shrink-0">
+          <svg class="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span id="printBtnLabel">Print All</span>
+        </button>
+
+        <!-- Add Teacher Primary Button -->
+        <button onclick="openTeacherModal()"
+          class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-sm rounded-xl shadow-sm transition shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Add Teacher</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Teachers List Container -->
+    <section id="teacherListContainer" class="space-y-3">
+      <!-- Teacher cards rendered dynamically here -->
+    </section>
+
+  </main>
+
+  <!-- Sticky Bottom Action Bar for Export -->
+  <footer class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 shadow-lg">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="text-xs text-slate-500 hidden sm:block">
+        Generates single tab: <strong class="text-slate-800">Tr_seperate</strong> (Identical format)
+      </div>
+      <button onclick="generateAndDownloadExcel()"
+        class="w-full sm:w-auto flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm rounded-xl shadow-md transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Generate Excel (Tr_seperate)</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- ========================================================= -->
+  <!-- ADD / EDIT TEACHER MODAL                                  -->
+  <!-- ========================================================= -->
+  <div id="teacherModal" class="fixed inset-0 z-50 hidden">
+    <div class="modal-backdrop fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onclick="closeTeacherModal()"></div>
+
+    <div class="fixed inset-x-0 bottom-0 sm:inset-0 sm:flex sm:items-center sm:justify-center pointer-events-none">
+      <div class="modal-panel pointer-events-auto w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+
+        <!-- Modal Header -->
+        <div class="px-5 py-4 bg-indigo-700 text-white flex items-center justify-between shrink-0">
+          <div>
+            <h3 id="modalTitle" class="text-lg font-bold">Add New Teacher</h3>
+            <p class="text-xs text-indigo-200">Days 1–6 (Mon–Sat) • 8 Periods (P1–P8)</p>
+          </div>
+          <button onclick="closeTeacherModal()" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Modal Body (Scrollable) -->
+        <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+          <input type="hidden" id="editTeacherId" value="" />
+
+          <!-- Teacher Name & Designation Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <!-- Teacher Name -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1">
+                Teacher Name <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="inputTeacherName" placeholder="e.g., Mrs. Sunita Sharma"
+                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+            </div>
+
+            <!-- Designation Smart Combo-Box -->
+            <div class="relative">
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1">
+                Designation <span class="text-rose-500">*</span>
+              </label>
+              <div class="relative">
+                <input type="text" id="inputDesignation" autocomplete="off"
+                  onfocus="showDesignationDropdown()" oninput="filterDesignationDropdown()"
+                  placeholder="Select or type (e.g. PGT, TGT, PRT)"
+                  class="w-full pr-9 pl-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+                <button type="button" onclick="toggleDesignationDropdown()"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+              </div>
+              <!-- Custom Designation Dropdown Menu -->
+              <div id="designationDropdown" class="hidden absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-44 overflow-y-auto">
+              </div>
+              <p class="text-[11px] text-slate-400 mt-1">Extra spaces removed automatically & saved for future use.</p>
+            </div>
+          </div>
+
+          <!-- Class Suggestions Bar -->
+          <div class="bg-indigo-50/80 border border-indigo-100 rounded-xl p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-indigo-900">Class Suggestions (Tap to insert into active cell)</span>
+              <span id="activeCellIndicator" class="text-[11px] font-semibold text-indigo-600 bg-white px-2 py-0.5 rounded-md border border-indigo-100">Tap any period box</span>
+            </div>
+            <div id="classSuggestionChips" class="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+            </div>
+          </div>
+
+          <!-- 8 Periods Timetable Grid (Days 1 to 6) -->
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <label class="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                Weekly Timetable (Days 1–6 × P1–P8)
+              </label>
+              <div class="flex items-center gap-3">
+                <button type="button" onclick="copyDay1ToAllDays()" class="text-xs text-indigo-600 hover:underline font-semibold">
+                  Copy Day 1 to Days 2–6
+                </button>
+                <button type="button" onclick="clearModalPeriods()" class="text-xs text-rose-600 hover:underline font-medium">
+                  Clear all
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2.5" id="modalDaysContainer">
+              <!-- Dynamically rendered day rows (1 to 6) -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal Footer with Save Button -->
+        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+          <button type="button" onclick="closeTeacherModal()"
+            class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:bg-slate-100 transition">
+            Cancel
+          </button>
+          <button type="button" onclick="saveTeacherFromModal()"
+            class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-sm shadow-sm transition flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>Save Teacher</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- COLUMN / STRUCTURE MAPPER FALLBACK MODAL                  -->
+  <!-- ========================================================= -->
+  <div id="mapperModal" class="fixed inset-0 z-50 hidden">
+    <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onclick="closeColumnMapperModal()"></div>
+    <div class="fixed inset-0 flex items-center justify-center p-3 sm:p-4 pointer-events-none">
+      <div class="pointer-events-auto w-full max-w-2xl bg-white rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div class="px-5 py-4 bg-amber-600 text-white flex items-center justify-between shrink-0">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold">Verify Tr_seperate Column Mapping</h3>
+            <p class="text-xs text-amber-100">Confirm which columns hold Teacher Name, Designation, Days (1–6), and P1</p>
+          </div>
+          <button onclick="closeColumnMapperModal()" class="p-1.5 rounded-lg bg-white/15 hover:bg-white/25">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 text-xs">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Layout Pattern</label>
+              <select id="mapLayoutType" onchange="toggleMapperFields()" class="w-full p-2 border border-slate-300 rounded-xl bg-slate-50 font-semibold">
+                <option value="BLOCK_VERTICAL">Vertical (Days 1–6 rows per teacher)</option>
+                <option value="WIDE_HORIZONTAL">Horizontal (1 row per teacher)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">S.No Column (Optional)</label>
+              <select id="mapSnoCol" class="w-full p-2 border border-slate-300 rounded-xl bg-slate-50"></select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Teacher Name Column</label>
+              <select id="mapNameCol" class="w-full p-2 border border-slate-300 rounded-xl bg-slate-50 font-semibold"></select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Designation Column</label>
+              <select id="mapDesigCol" class="w-full p-2 border border-slate-300 rounded-xl bg-slate-50"></select>
+            </div>
+            <div id="mapDayColWrapper">
+              <label class="block font-bold text-slate-700 mb-1">Weekday (1–6) Column</label>
+              <select id="mapDayCol" class="w-full p-2 border border-slate-300 rounded-xl bg-slate-50 font-semibold"></select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Period 1 (P1) Start Column</label>
+              <select id="mapP1Col" class="w-full p-2 border border-slate-300 rounded-xl bg-slate-50 font-semibold"></select>
+            </div>
+          </div>
+
+          <!-- Raw Sheet Preview Table -->
+          <div>
+            <div class="font-bold text-slate-700 mb-1.5">Sheet Preview (First 14 rows)</div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-56">
+              <table id="mapperPreviewTable" class="w-full border-collapse text-[11px]"></table>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 shrink-0">
+          <button onclick="closeColumnMapperModal()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-xs">Cancel</button>
+          <button onclick="applyManualColumnMapping()" class="px-5 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs shadow-sm">Apply & Extract Teachers</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- DELETE OPTIONS MODAL                                      -->
+  <!-- ========================================================= -->
+  <div id="deleteModal" class="fixed inset-0 z-50 hidden">
+    <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onclick="closeDeleteModal()"></div>
+    <div class="fixed inset-0 flex items-center justify-center p-4 pointer-events-none">
+      <div class="pointer-events-auto w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <div class="p-5">
+          <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-3">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900">Delete / Clear Teacher</h3>
+          <p class="text-sm text-slate-600 mt-1">
+            Choose an action for <strong id="deleteTargetName" class="text-slate-900"></strong>:
+          </p>
+
+          <div class="mt-4 space-y-2.5">
+            <!-- Option 1: Clear Timetable Only -->
+            <button onclick="executeClearTimetableOnly()"
+              class="w-full text-left p-3.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 transition flex items-start gap-3">
+              <div class="p-2 rounded-lg bg-amber-200/70 text-amber-800 shrink-0 mt-0.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <div>
+                <div class="font-bold text-sm text-amber-950">Clear Timetable Only</div>
+                <div class="text-xs text-amber-800 mt-0.5">Keeps teacher name & designation, clears all Days 1–6 (P1–P8) entries.</div>
+              </div>
+            </button>
+
+            <!-- Option 2: Complete Delete Teacher -->
+            <button onclick="executeCompleteDeleteTeacher()"
+              class="w-full text-left p-3.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 transition flex items-start gap-3">
+              <div class="p-2 rounded-lg bg-rose-200/70 text-rose-800 shrink-0 mt-0.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h12v-1a6 6 0 00-6-6zM21 12h-6" />
+                </svg>
+              </div>
+              <div>
+                <div class="font-bold text-sm text-rose-950">Delete Teacher Completely</div>
+                <div class="text-xs text-rose-800 mt-0.5">Removes the teacher block/row entirely and updates serial numbers.</div>
+              </div>
+            </button>
+          </div>
+        </div>
+        <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end">
+          <button onclick="closeDeleteModal()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-900">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastInner" class="px-4 py-2.5 rounded-xl shadow-lg text-sm font-semibold text-white bg-slate-900 flex items-center gap-2">
+      <span id="toastMsg">Saved!</span>
+    </div>
+  </div>
+
+  <!-- Datalist for native autocomplete -->
+  <datalist id="classDatalist"></datalist>
+
+  <script>
+    /**
+     * ============================================================================
+     * STATE & CONFIGURATION (Days 1, 2, 3, 4, 5, 6 × 8 Periods)
+     * ============================================================================
+     */
+    const WEEKDAY_NUMS = ['1', '2', '3', '4', '5', '6'];
+    const WEEKDAY_HELPER = {
+      '1': 'Mon',
+      '2': 'Tue',
+      '3': 'Wed',
+      '4': 'Thu',
+      '5': 'Fri',
+      '6': 'Sat'
+    };
+    const PERIODS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'];
+
+    let appState = {
+      teachers: [], // { id, sno, name, designation, schedule: { '1': [8 items], '2': [...], ..., '6': [...] } }
+      designations: ['PGT', 'TGT', 'PRT', 'PTI', 'Librarian', 'Lab Asst'],
+      classSuggestions: ['6A', '6B', '7A', '7B', '8A', '8B', '9A', '9B', '10A', '10B', '10C', '12A', '12B', 'LIB', 'FREE'],
+      days: [...WEEKDAY_NUMS],
+      fileName: '',
+      rawUploadedAoa: [],
+      templateInfo: {
+        hasUploadedFile: false,
+        layoutType: 'BLOCK_VERTICAL', // 'BLOCK_VERTICAL' | 'WIDE_HORIZONTAL'
+        sheetName: 'Tr_seperate',
+        aoaTemplate: [],
+        merges: [],
+        cols: [],
+        rows: [],
+        headerRowCount: 2,
+        blockStartRow: 2,
+        blockHeight: 6,
+        dayOffsetInBlock: 0,
+        colMap: { sno: 0, name: 1, designation: 2, day: 3, p1: 4 },
+        wideColMap: { sno: 0, name: 1, designation: 2, dayStartCols: {} },
+        sampleBlockAoa: [],
+        sampleWideRow: [],
+        dayLabelsInSheet: ['1', '2', '3', '4', '5', '6'],
+        repeatInfoOnAllDays: false
+      }
+    };
+
+    let activePeriodInput = null;
+    let deleteTargetId = null;
+
+    /**
+     * ============================================================================
+     * INITIALIZATION & HELPERS
+     * ============================================================================
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      renderModalDaysGrid();
+      refreshGlobalDatalists();
+      renderTeacherList();
+      updateHeaderStats();
+
+      document.addEventListener('click', (e) => {
+        const dropdown = document.getElementById('designationDropdown');
+        const input = document.getElementById('inputDesignation');
+        if (dropdown && !dropdown.contains(e.target) && e.target !== input) {
+          dropdown.classList.add('hidden');
+        }
+      });
+    });
+
+    function normalizeSpaces(str) {
+      if (str === null || str === undefined) return '';
+      return String(str).trim().replace(/\s+/g, ' ');
+    }
+
+    function createEmptySchedule() {
+      const sched = {};
+      WEEKDAY_NUMS.forEach(d => {
+        sched[d] = ['', '', '', '', '', '', '', ''];
+      });
+      return sched;
+    }
+
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const inner = document.getElementById('toastInner');
+      const msgEl = document.getElementById('toastMsg');
+      msgEl.textContent = msg;
+      inner.className = `px-4 py-2.5 rounded-xl shadow-lg text-sm font-semibold text-white flex items-center gap-2 ${
+        isError ? 'bg-rose-600' : 'bg-slate-900'
+      }`;
+      toast.classList.remove('opacity-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0');
+      }, 3000);
+    }
+
+    function updateHeaderStats() {
+      const count = appState.teachers.length;
+      const sheetLabel = appState.templateInfo.sheetName || 'Tr_seperate';
+      document.getElementById('headerSubtitle').textContent = `Tab: ${sheetLabel} • Days 1–6 • ${count} Teacher${count === 1 ? '' : 's'}`;
+      document.getElementById('teacherCountBadge').textContent = `${count} Teacher${count === 1 ? '' : 's'}`;
+    }
+
+    /**
+     * Parses weekday cell values: '1'..'6', 1..6, 'Day 1', 'D1', or Mon..Sat
+     */
+    function parseWeekdayToken(val) {
+      if (val === null || val === undefined) return null;
+      const s = normalizeSpaces(val).toLowerCase();
+      if (!s) return null;
+      if (/^[1-6]$/.test(s)) return s;
+      const dayNumMatch = s.match(/^(?:day|d)[\s\-_.:]*([1-6])$/);
+      if (dayNumMatch) return dayNumMatch[1];
+      if (s === 'mon' || s === 'monday') return '1';
+      if (s === 'tue' || s === 'tues' || s === 'tuesday') return '2';
+      if (s === 'wed' || s === 'wednesday') return '3';
+      if (s === 'thu' || s === 'thur' || s === 'thurs' || s === 'thursday') return '4';
+      if (s === 'fri' || s === 'friday') return '5';
+      if (s === 'sat' || s === 'saturday') return '6';
+      return null;
+    }
+
+    /**
+     * ============================================================================
+     * EXCEL / CSV UPLOAD & PARSING (Tr_seperate)
+     * ============================================================================
+     */
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      appState.fileName = file.name;
+      const reader = new FileReader();
+
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+
+          // Match 'Tr_seperate' case-insensitively and ignoring spaces/underscores
+          const targetSheetName = workbook.SheetNames.find(
+            name => name.toLowerCase().replace(/[\s_]/g, '') === 'trseperate'
+          ) || workbook.SheetNames.find(
+            name => name.toLowerCase().includes('tr_') || name.toLowerCase().includes('seperate') || name.toLowerCase().includes('separate')
+          ) || workbook.SheetNames[0];
+
+          const worksheet = workbook.Sheets[targetSheetName];
+          const aoa = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: false });
+          const merges = worksheet['!merges'] || [];
+          const cols = worksheet['!cols'] || [];
+          const rows = worksheet['!rows'] || [];
+
+          appState.rawUploadedAoa = aoa;
+          document.getElementById('openMapperBtn').classList.remove('hidden');
+
+          parseUploadedSheet(aoa, merges, cols, rows, targetSheetName);
+
+          refreshGlobalDatalists();
+          renderTeacherList();
+          updateHeaderStats();
+
+          const modeLabel = appState.templateInfo.layoutType === 'WIDE_HORIZONTAL'
+            ? 'Horizontal Days 1–6'
+            : 'Vertical Days 1–6';
+          document.getElementById('formatBadge').textContent = modeLabel;
+          document.getElementById('fileInfoText').textContent = `${file.name} (Tab: ${targetSheetName})`;
+
+          if (appState.teachers.length === 0) {
+            showToast('0 teachers auto-detected. Click "Adjust Columns" to map your columns.', true);
+            openColumnMapperModal();
+          } else {
+            showToast(`Loaded ${appState.teachers.length} teachers from "${targetSheetName}"!`);
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('Failed to read file. Please check the Excel/CSV format.', true);
+        } finally {
+          event.target.value = '';
+        }
+      };
+
+      reader.readAsArrayBuffer(file);
+    }
+
+    function parseUploadedSheet(aoa, merges, cols, rows, sheetName) {
+      // Unmerge cells in memory so merged teacher names/designations propagate across rows
+      const expandedAoa = aoa.map(r => Array.isArray(r) ? [...r] : []);
+      merges.forEach(m => {
+        const topVal = (expandedAoa[m.s.r] && expandedAoa[m.s.r][m.s.c] !== undefined)
+          ? expandedAoa[m.s.r][m.s.c]
+          : '';
+        for (let r = m.s.r; r <= m.e.r; r++) {
+          if (!expandedAoa[r]) expandedAoa[r] = [];
+          for (let c = m.s.c; c <= m.e.c; c++) {
+            if (expandedAoa[r][c] === '' || expandedAoa[r][c] === undefined) {
+              expandedAoa[r][c] = topVal;
+            }
+          }
+        }
+      });
+
+      // Check if sheet is Wide Horizontal (many columns > 25 with repeated 1..8 headers)
+      let maxCols = 0;
+      expandedAoa.slice(0, 12).forEach(r => { if (r.length > maxCols) maxCols = r.length; });
+
+      let headerDayHits = 0;
+      for (let r = 0; r < Math.min(8, expandedAoa.length); r++) {
+        (expandedAoa[r] || []).forEach(cell => {
+          if (parseWeekdayToken(cell) !== null) headerDayHits++;
+        });
+      }
+
+      if (maxCols >= 28 && headerDayHits >= 4) {
+        parseWideHorizontalFormat(expandedAoa, merges, cols, rows, sheetName);
+      } else {
+        parseVerticalBlockFormat(expandedAoa, merges, cols, rows, sheetName);
+      }
+    }
+
+    function parseVerticalBlockFormat(aoa, merges, cols, rows, sheetName) {
+      const foundDesignations = new Set(appState.designations);
+      const foundClasses = new Set(appState.classSuggestions);
+
+      // Step 1: Identify which column holds the weekday sequence 1, 2, 3, 4, 5, 6
+      let bestDayCol = -1;
+      let bestScore = 0;
+      const scanCols = Math.min(10, aoa.reduce((m, r) => Math.max(m, (r || []).length), 0));
+
+      for (let c = 0; c < scanCols; c++) {
+        let score = 0;
+        for (let r = 0; r < aoa.length; r++) {
+          const d = parseWeekdayToken((aoa[r] || [])[c]);
+          if (d === '1') {
+            let seqLen = 1;
+            for (let k = 1; k < 6 && (r + k) < aoa.length; k++) {
+              if (parseWeekdayToken((aoa[r + k] || [])[c]) === String(k + 1)) {
+                seqLen++;
+              }
+            }
+            if (seqLen >= 4) {
+              score += seqLen;
+              r += seqLen - 1;
+            }
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestDayCol = c;
+        }
+      }
+
+      // Fallback: count any column with >= 6 weekday tokens
+      if (bestDayCol === -1) {
+        for (let c = 0; c < scanCols; c++) {
+          let hits = 0;
+          for (let r = 0; r < aoa.length; r++) {
+            if (parseWeekdayToken((aoa[r] || [])[c]) !== null) hits++;
+          }
+          if (hits > bestScore && hits >= 5) {
+            bestScore = hits;
+            bestDayCol = c;
+          }
+        }
+      }
+
+      if (bestDayCol === -1) {
+        buildDefaultTemplateStructure();
+        appState.templateInfo.sheetName = sheetName;
+        appState.templateInfo.aoaTemplate = aoa;
+        appState.teachers = [];
+        return;
+      }
+
+      // Determine S.No, Teacher Name, Designation, and P1 columns
+      const p1Col = bestDayCol + 1;
+      let snoCol = bestDayCol >= 3 ? 0 : -1;
+      let nameCol = bestDayCol >= 3 ? 1 : (bestDayCol >= 1 ? 0 : -1);
+      let desigCol = bestDayCol >= 3 ? 2 : (bestDayCol >= 2 ? 1 : -1);
+
+      let firstDayRow = aoa.findIndex(row => parseWeekdayToken((row || [])[bestDayCol]) !== null);
+      if (firstDayRow === -1) firstDayRow = 0;
+
+      // Refine columns from header text if present
+      for (let hr = 0; hr < firstDayRow; hr++) {
+        const hRow = aoa[hr] || [];
+        hRow.forEach((cell, cIdx) => {
+          if (cIdx >= bestDayCol) return;
+          const txt = normalizeSpaces(cell).toLowerCase();
+          if (txt.includes('s.no') || txt === 'sno' || txt.includes('sr')) snoCol = cIdx;
+          else if (txt.includes('desig') || txt.includes('post') || txt.includes('cadre')) desigCol = cIdx;
+          else if (txt.includes('name') || txt.includes('teacher')) nameCol = cIdx;
+        });
+      }
+
+      // If nameCol is still invalid (e.g., bestDayCol === 0), check if name is in col 1 and P1 starts at col 2
+      let effectiveP1Col = p1Col;
+      if (bestDayCol === 0) {
+        nameCol = 1;
+        desigCol = -1;
+        effectiveP1Col = 2;
+      }
+
+      // Collect all weekday rows and group by repeated Teacher Name (or Day 1..6 blocks)
+      const dayRowEntries = [];
+      for (let r = 0; r < aoa.length; r++) {
+        const row = aoa[r] || [];
+        const rawCell = row[bestDayCol];
+        const d = parseWeekdayToken(rawCell);
+        if (d) {
+          let rName = nameCol >= 0 ? normalizeSpaces(row[nameCol]) : '';
+          let rDesig = desigCol >= 0 ? normalizeSpaces(row[desigCol]) : '';
+          const rSno = snoCol >= 0 ? normalizeSpaces(row[snoCol]) : '';
+
+          if (/^(s\.no|sno|teacher|name|day|weekday)$/i.test(rName)) rName = '';
+          if (/^(desig|designation|post|day)$/i.test(rDesig)) rDesig = '';
+
+          if (rName && !rDesig) {
+            const parenMatch = rName.match(/^(.*?)\s*\(([^)]+)\)$/);
+            if (parenMatch) {
+              rName = normalizeSpaces(parenMatch[1]);
+              rDesig = normalizeSpaces(parenMatch[2]);
+            }
+          }
+
+          dayRowEntries.push({
+            r,
+            day: d,
+            rawLabel: normalizeSpaces(rawCell),
+            rSno,
+            rName,
+            rDesig
+          });
+        }
+      }
+
+      // Detect if the uploaded sheet repeats the teacher's name on every weekday row
+      const namedEntriesCount = dayRowEntries.filter(e => e.rName !== '').length;
+      const repeatInfoOnAllDays = dayRowEntries.length > 0 && (namedEntriesCount / dayRowEntries.length) > 0.5;
+
+      // Group rows into 1 block per teacher (merging consecutive rows with the same repeated name)
+      const blocks = [];
+      let currentBlock = [];
+      let currentBlockNameKey = '';
+
+      dayRowEntries.forEach(entry => {
+        const entryNameKey = entry.rName.toLowerCase();
+        if (currentBlock.length === 0) {
+          currentBlock = [entry];
+          currentBlockNameKey = entryNameKey;
+        } else if (entryNameKey && currentBlockNameKey && entryNameKey === currentBlockNameKey) {
+          currentBlock.push(entry);
+        } else if (!entryNameKey && entry.day !== '1' && (entry.r - currentBlock[currentBlock.length - 1].r <= 2)) {
+          currentBlock.push(entry);
+        } else {
+          blocks.push(currentBlock);
+          currentBlock = [entry];
+          currentBlockNameKey = entryNameKey;
+        }
+      });
+      if (currentBlock.length > 0) blocks.push(currentBlock);
+
+      const firstBlockRow = blocks[0][0].r;
+      const secondBlockRow = blocks.length > 1 ? blocks[1][0].r : aoa.length;
+      const stride = blocks.length > 1 ? (secondBlockRow - firstBlockRow) : blocks[0].length;
+      const hasHeaderRowAboveDay1 = (blocks.length > 1 && stride > blocks[0].length && firstBlockRow > 0);
+      const dayOffsetInBlock = hasHeaderRowAboveDay1 ? 1 : 0;
+      const blockStartRow = firstBlockRow - dayOffsetInBlock;
+      const blockHeight = blocks.length > 1 ? stride : (blocks[0].length + dayOffsetInBlock);
+
+      const sampleBlockAoa = [];
+      for (let sr = blockStartRow; sr < blockStartRow + blockHeight; sr++) {
+        sampleBlockAoa.push(aoa[sr] ? [...aoa[sr]] : []);
+      }
+
+      const dayLabelsInSheet = ['1', '2', '3', '4', '5', '6'];
+      blocks[0].forEach(item => {
+        const idx = parseInt(item.day, 10) - 1;
+        if (idx >= 0 && idx < 6) dayLabelsInSheet[idx] = item.rawLabel;
+      });
+
+      const extractedTeachers = [];
+      blocks.forEach((blk, bIdx) => {
+        let rawSno = blk.find(e => e.rSno)?.rSno || '';
+        let rawName = blk.find(e => e.rName)?.rName || '';
+        let rawDesig = blk.find(e => e.rDesig)?.rDesig || '';
+
+        if (!rawName && dayOffsetInBlock > 0 && blk[0].r > 0) {
+          const aboveRow = aoa[blk[0].r - 1] || [];
+          if (snoCol >= 0 && !rawSno) rawSno = normalizeSpaces(aboveRow[snoCol]);
+          if (nameCol >= 0) rawName = normalizeSpaces(aboveRow[nameCol]);
+          if (desigCol >= 0 && !rawDesig) rawDesig = normalizeSpaces(aboveRow[desigCol]);
+        }
+
+        if (rawDesig) foundDesignations.add(rawDesig);
+
+        const schedule = createEmptySchedule();
+        blk.forEach(dayEntry => {
+          const dRow = aoa[dayEntry.r] || [];
+          for (let p = 0; p < 8; p++) {
+            const clsVal = normalizeSpaces(dRow[effectiveP1Col + p]);
+            schedule[dayEntry.day][p] = clsVal;
+            if (clsVal) foundClasses.add(clsVal);
+          }
+        });
+
+        extractedTeachers.push({
+          id: 't_' + Date.now() + '_' + bIdx,
+          sno: rawSno || String(bIdx + 1),
+          name: rawName || `Teacher ${bIdx + 1}`,
+          designation: rawDesig,
+          schedule
+        });
+      });
+
+      appState.teachers = extractedTeachers;
+      appState.designations = Array.from(foundDesignations).filter(Boolean);
+      appState.classSuggestions = Array.from(foundClasses).filter(Boolean);
+      appState.templateInfo = {
+        hasUploadedFile: true,
+        layoutType: 'BLOCK_VERTICAL',
+        sheetName,
+        aoaTemplate: aoa,
+        merges,
+        cols,
+        rows,
+        headerRowCount: blockStartRow,
+        blockStartRow,
+        blockHeight,
+        dayOffsetInBlock,
+        colMap: { sno: snoCol, name: nameCol, designation: desigCol, day: bestDayCol, p1: effectiveP1Col },
+        wideColMap: { sno: -1, name: -1, designation: -1, dayStartCols: {} },
+        sampleBlockAoa,
+        sampleWideRow: [],
+        dayLabelsInSheet,
+        repeatInfoOnAllDays
+      };
+    }
+
+    function parseWideHorizontalFormat(aoa, merges, cols, rows, sheetName) {
+      const foundDesignations = new Set(appState.designations);
+      const foundClasses = new Set(appState.classSuggestions);
+
+      let dayHeaderRowIdx = 0;
+      let bestHits = 0;
+      for (let r = 0; r < Math.min(8, aoa.length); r++) {
+        let hits = 0;
+        (aoa[r] || []).forEach(c => { if (parseWeekdayToken(c) !== null) hits++; });
+        if (hits > bestHits) {
+          bestHits = hits;
+          dayHeaderRowIdx = r;
+        }
+      }
+
+      const dayStartCols = {};
+      const hRow = aoa[dayHeaderRowIdx] || [];
+      for (let c = 0; c < hRow.length; c++) {
+        const d = parseWeekdayToken(hRow[c]);
+        if (d && dayStartCols[d] === undefined) {
+          dayStartCols[d] = c;
+        }
+      }
+
+      const firstDayCol = Math.min(...Object.values(dayStartCols));
+      const snoCol = firstDayCol >= 3 ? 0 : -1;
+      const nameCol = firstDayCol >= 3 ? 1 : 0;
+      const desigCol = firstDayCol >= 3 ? 2 : (firstDayCol >= 2 ? 1 : -1);
+
+      // Find first actual teacher data row
+      let dataStartRow = dayHeaderRowIdx + 1;
+      while (dataStartRow < aoa.length) {
+        const row = aoa[dataStartRow] || [];
+        const nm = normalizeSpaces(row[nameCol]);
+        if (nm && !/^(name|teacher|p1|period|1)$/i.test(nm)) break;
+        dataStartRow++;
+      }
+
+      const extractedTeachers = [];
+      for (let r = dataStartRow; r < aoa.length; r++) {
+        const row = aoa[r] || [];
+        const nm = normalizeSpaces(row[nameCol]);
+        if (!nm) continue;
+        const dg = desigCol >= 0 ? normalizeSpaces(row[desigCol]) : '';
+        const sn = snoCol >= 0 ? normalizeSpaces(row[snoCol]) : '';
+        if (dg) foundDesignations.add(dg);
+
+        const schedule = createEmptySchedule();
+        WEEKDAY_NUMS.forEach(d => {
+          const startC = dayStartCols[d];
+          if (startC !== undefined) {
+            for (let p = 0; p < 8; p++) {
+              const val = normalizeSpaces(row[startC + p]);
+              schedule[d][p] = val;
+              if (val) foundClasses.add(val);
+            }
+          }
+        });
+
+        extractedTeachers.push({
+          id: 't_' + Date.now() + '_' + r,
+          sno: sn || String(extractedTeachers.length + 1),
+          name: nm,
+          designation: dg,
+          schedule
+        });
+      }
+
+      appState.teachers = extractedTeachers;
+      appState.designations = Array.from(foundDesignations).filter(Boolean);
+      appState.classSuggestions = Array.from(foundClasses).filter(Boolean);
+      appState.templateInfo = {
+        hasUploadedFile: true,
+        layoutType: 'WIDE_HORIZONTAL',
+        sheetName,
+        aoaTemplate: aoa,
+        merges,
+        cols,
+        rows,
+        headerRowCount: dataStartRow,
+        blockStartRow: dataStartRow,
+        blockHeight: 1,
+        dayOffsetInBlock: 0,
+        colMap: { sno: snoCol, name: nameCol, designation: desigCol, day: -1, p1: firstDayCol },
+        wideColMap: { sno: snoCol, name: nameCol, designation: desigCol, dayStartCols },
+        sampleBlockAoa: [],
+        sampleWideRow: aoa[dataStartRow] ? [...aoa[dataStartRow]] : [],
+        dayLabelsInSheet: ['1', '2', '3', '4', '5', '6'],
+        repeatInfoOnAllDays: false
+      };
+    }
+
+    /**
+     * ============================================================================
+     * COLUMN MAPPER FALLBACK MODAL
+     * ============================================================================
+     */
+    function openColumnMapperModal() {
+      const aoa = appState.rawUploadedAoa || [];
+      if (!aoa.length) {
+        showToast('Please upload an Excel or CSV file first.', true);
+        return;
+      }
+
+      const maxCols = Math.max(14, aoa.slice(0, 15).reduce((m, r) => Math.max(m, (r || []).length), 0));
+      const colLetters = [];
+      for (let c = 0; c < maxCols; c++) {
+        colLetters.push({ idx: c, label: `Col ${XLSX.utils.encode_col(c)} (${c + 1})` });
+      }
+
+      const populateSelect = (elId, selectedVal, allowNone = false) => {
+        const sel = document.getElementById(elId);
+        sel.innerHTML = (allowNone ? '<option value="-1">None</option>' : '') +
+          colLetters.map(c => `<option value="${c.idx}">${c.label}</option>`).join('');
+        sel.value = String(selectedVal);
+      };
+
+      const cm = appState.templateInfo.colMap;
+      document.getElementById('mapLayoutType').value = appState.templateInfo.layoutType || 'BLOCK_VERTICAL';
+      populateSelect('mapSnoCol', cm.sno ?? 0, true);
+      populateSelect('mapNameCol', cm.name >= 0 ? cm.name : 1, false);
+      populateSelect('mapDesigCol', cm.designation ?? 2, true);
+      populateSelect('mapDayCol', cm.day >= 0 ? cm.day : 3, false);
+      populateSelect('mapP1Col', cm.p1 >= 0 ? cm.p1 : 4, false);
+      toggleMapperFields();
+
+      // Render preview table
+      const tbl = document.getElementById('mapperPreviewTable');
+      const previewRows = aoa.slice(0, 14);
+      let html = '<thead class="bg-slate-100 text-slate-700"><tr><th class="p-1.5 border border-slate-200">Row</th>';
+      for (let c = 0; c < Math.min(maxCols, 16); c++) {
+        html += `<th class="p-1.5 border border-slate-200 font-bold">${XLSX.utils.encode_col(c)}</th>`;
+      }
+      html += '</tr></thead><tbody>';
+      previewRows.forEach((r, rIdx) => {
+        html += `<tr><td class="p-1.5 border border-slate-200 bg-slate-50 font-semibold text-slate-500">${rIdx + 1}</td>`;
+        for (let c = 0; c < Math.min(maxCols, 16); c++) {
+          const val = normalizeSpaces((r || [])[c]);
+          html += `<td class="p-1.5 border border-slate-200 whitespace-nowrap max-w-[110px] truncate">${escapeHtml(val)}</td>`;
+        }
+        html += '</tr>';
+      });
+      html += '</tbody>';
+      tbl.innerHTML = html;
+
+      document.getElementById('mapperModal').classList.remove('hidden');
+    }
+
+    function closeColumnMapperModal() {
+      document.getElementById('mapperModal').classList.add('hidden');
+    }
+
+    function toggleMapperFields() {
+      const isWide = document.getElementById('mapLayoutType').value === 'WIDE_HORIZONTAL';
+      document.getElementById('mapDayColWrapper').classList.toggle('hidden', isWide);
+    }
+
+    function applyManualColumnMapping() {
+      const aoa = appState.rawUploadedAoa || [];
+      const layoutType = document.getElementById('mapLayoutType').value;
+      const snoCol = parseInt(document.getElementById('mapSnoCol').value, 10);
+      const nameCol = parseInt(document.getElementById('mapNameCol').value, 10);
+      const desigCol = parseInt(document.getElementById('mapDesigCol').value, 10);
+      const dayCol = parseInt(document.getElementById('mapDayCol').value, 10);
+      const p1Col = parseInt(document.getElementById('mapP1Col').value, 10);
+
+      const foundDesignations = new Set(appState.designations);
+      const foundClasses = new Set(appState.classSuggestions);
+      const extractedTeachers = [];
+
+      if (layoutType === 'WIDE_HORIZONTAL') {
+        const dayStartCols = {};
+        WEEKDAY_NUMS.forEach((d, idx) => { dayStartCols[d] = p1Col + (idx * 8); });
+        for (let r = 0; r < aoa.length; r++) {
+          const row = aoa[r] || [];
+          const nm = normalizeSpaces(row[nameCol]);
+          if (!nm || /^(teacher|name|s\.no|sno)$/i.test(nm)) continue;
+          const dg = desigCol >= 0 ? normalizeSpaces(row[desigCol]) : '';
+          const sn = snoCol >= 0 ? normalizeSpaces(row[snoCol]) : '';
+          if (dg) foundDesignations.add(dg);
+
+          const schedule = createEmptySchedule();
+          WEEKDAY_NUMS.forEach(d => {
+            const sc = dayStartCols[d];
+            for (let p = 0; p < 8; p++) {
+              const v = normalizeSpaces(row[sc + p]);
+              schedule[d][p] = v;
+              if (v) foundClasses.add(v);
+            }
+          });
+          extractedTeachers.push({
+            id: 't_' + Date.now() + '_' + r,
+            sno: sn || String(extractedTeachers.length + 1),
+            name: nm,
+            designation: dg,
+            schedule
+          });
+        }
+        appState.templateInfo.layoutType = 'WIDE_HORIZONTAL';
+        appState.templateInfo.wideColMap = { sno: snoCol, name: nameCol, designation: desigCol, dayStartCols };
+      } else {
+        // Group consecutive rows sharing the same repeated Teacher Name (or Day 1..6 sequence)
+        let firstBlockRow = -1;
+        let currentTeacher = null;
+        let currentNameKey = '';
+        let repeatedNameRows = 0;
+        let totalDayRows = 0;
+
+        for (let r = 0; r < aoa.length; r++) {
+          const row = aoa[r] || [];
+          const d = parseWeekdayToken(row[dayCol]);
+          if (!d) continue;
+          totalDayRows++;
+          if (firstBlockRow === -1) firstBlockRow = r;
+
+          const nm = normalizeSpaces(row[nameCol]);
+          const dg = desigCol >= 0 ? normalizeSpaces(row[desigCol]) : '';
+          const sn = snoCol >= 0 ? normalizeSpaces(row[snoCol]) : '';
+          const nmKey = nm.toLowerCase();
+          if (nm) repeatedNameRows++;
+
+          const isSameTeacher = currentTeacher && (
+            (nmKey && currentNameKey && nmKey === currentNameKey) ||
+            (!nmKey && d !== '1')
+          );
+
+          if (!isSameTeacher) {
+            if (currentTeacher) extractedTeachers.push(currentTeacher);
+            const fallbackNm = nm || (r > 0 ? normalizeSpaces((aoa[r - 1] || [])[nameCol]) : '');
+            const fallbackDg = dg || (r > 0 ? normalizeSpaces((aoa[r - 1] || [])[desigCol]) : '');
+            if (fallbackDg) foundDesignations.add(fallbackDg);
+            currentTeacher = {
+              id: 't_' + Date.now() + '_' + r,
+              sno: sn || String(extractedTeachers.length + 1),
+              name: fallbackNm || `Teacher ${extractedTeachers.length + 1}`,
+              designation: fallbackDg,
+              schedule: createEmptySchedule()
+            };
+            currentNameKey = fallbackNm.toLowerCase();
+          }
+
+          for (let p = 0; p < 8; p++) {
+            const v = normalizeSpaces(row[p1Col + p]);
+            currentTeacher.schedule[d][p] = v;
+            if (v) foundClasses.add(v);
+          }
+        }
+        if (currentTeacher) extractedTeachers.push(currentTeacher);
+        appState.templateInfo.layoutType = 'BLOCK_VERTICAL';
+        appState.templateInfo.colMap = { sno: snoCol, name: nameCol, designation: desigCol, day: dayCol, p1: p1Col };
+        appState.templateInfo.repeatInfoOnAllDays = totalDayRows > 0 && (repeatedNameRows / totalDayRows) > 0.5;
+        if (firstBlockRow >= 0) {
+          appState.templateInfo.headerRowCount = firstBlockRow;
+          appState.templateInfo.blockStartRow = firstBlockRow;
+          appState.templateInfo.blockHeight = 6;
+          appState.templateInfo.dayOffsetInBlock = 0;
+        }
+      }
+
+      appState.teachers = extractedTeachers;
+      appState.designations = Array.from(foundDesignations).filter(Boolean);
+      appState.classSuggestions = Array.from(foundClasses).filter(Boolean);
+
+      closeColumnMapperModal();
+      refreshGlobalDatalists();
+      renderTeacherList();
+      updateHeaderStats();
+      showToast(`Extracted ${extractedTeachers.length} teachers using mapped columns!`);
+    }
+
+    /**
+     * ============================================================================
+     * DEFAULT TEMPLATE & SAMPLE GENERATOR (Tr_seperate with Days 1..6)
+     * ============================================================================
+     */
+    function buildDefaultTemplateStructure() {
+      const headerRow = ['S.No', 'Teacher Name', 'Designation', 'Day', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'];
+      const titleRow = ['TEACHER TIMETABLE (Tr_seperate)', '', '', '', '', '', '', '', '', '', '', ''];
+      const sampleBlock = WEEKDAY_NUMS.map(d => ['', '', '', Number(d), '', '', '', '', '', '', '', '']);
+
+      appState.templateInfo = {
+        hasUploadedFile: false,
+        layoutType: 'BLOCK_VERTICAL',
+        sheetName: 'Tr_seperate',
+        aoaTemplate: [titleRow, headerRow],
+        merges: [{ s: { r: 0, c: 0 }, e: { r: 0, c: 11 } }],
+        cols: [
+          { wch: 7 }, { wch: 24 }, { wch: 15 }, { wch: 8 },
+          { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 9 },
+          { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 9 }
+        ],
+        rows: [],
+        headerRowCount: 2,
+        blockStartRow: 2,
+        blockHeight: 6,
+        dayOffsetInBlock: 0,
+        colMap: { sno: 0, name: 1, designation: 2, day: 3, p1: 4 },
+        wideColMap: { sno: 0, name: 1, designation: 2, dayStartCols: {} },
+        sampleBlockAoa: sampleBlock,
+        sampleWideRow: [],
+        dayLabelsInSheet: ['1', '2', '3', '4', '5', '6'],
+        repeatInfoOnAllDays: true
+      };
+    }
+
+    function loadSampleTimetable() {
+      buildDefaultTemplateStructure();
+      appState.fileName = 'Sample_Tr_seperate.xlsx';
+      appState.teachers = [
+        {
+          id: 'sample_1',
+          sno: '1',
+          name: 'Mrs. Anjali Verma',
+          designation: 'PGT',
+          schedule: {
+            '1': ['12A', '12B', '', '10A', '', '12A', '10B', ''],
+            '2': ['', '12A', '10A', '', '12B', '', '10B', '12A'],
+            '3': ['12B', '', '12A', '10B', '', '10A', '', '12B'],
+            '4': ['10A', '12B', '', '12A', '10B', '', '12A', ''],
+            '5': ['', '10B', '12B', '', '12A', '10A', '', 'LIB'],
+            '6': ['12A', '', '10A', '12B', '', '', '10B', '']
+          }
+        },
+        {
+          id: 'sample_2',
+          sno: '2',
+          name: 'Mr. Rajesh Kumar',
+          designation: 'TGT',
+          schedule: {
+            '1': ['8A', '', '9B', '7A', '', '8B', '', '9A'],
+            '2': ['9A', '8B', '', '8A', '7B', '', '9B', ''],
+            '3': ['', '7A', '8A', '', '9A', '8B', '7B', ''],
+            '4': ['8B', '', '7B', '9A', '', '7A', '', '8A'],
+            '5': ['7B', '9B', '', '', '8A', '9A', '8B', ''],
+            '6': ['', '8A', '9A', '8B', '', '', '7A', '']
+          }
+        }
+      ];
+
+      appState.designations = ['PGT', 'TGT', 'PRT', 'PTI', 'Librarian', 'Lab Asst'];
+      appState.classSuggestions = ['7A', '7B', '8A', '8B', '9A', '9B', '10A', '10B', '12A', '12B', 'LIB'];
+
+      document.getElementById('formatBadge').textContent = 'Vertical Days 1–6';
+      document.getElementById('fileInfoText').textContent = 'Sample_Tr_seperate.xlsx (Tab: Tr_seperate)';
+
+      refreshGlobalDatalists();
+      renderTeacherList();
+      updateHeaderStats();
+      showToast('Sample Tr_seperate timetable loaded!');
+    }
+
+    /**
+     * ============================================================================
+     * RENDER TEACHER CARDS & SEARCH / FILTER
+     * ============================================================================
+     */
+    function refreshGlobalDatalists() {
+      const filterSelect = document.getElementById('filterDesignation');
+      const currentFilter = filterSelect.value;
+      filterSelect.innerHTML = '<option value="">All Designations</option>' +
+        appState.designations.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+      if (appState.designations.includes(currentFilter)) {
+        filterSelect.value = currentFilter;
+      }
+
+      const datalist = document.getElementById('classDatalist');
+      datalist.innerHTML = appState.classSuggestions
+        .map(c => `<option value="${escapeHtml(c)}"></option>`)
+        .join('');
+    }
+
+    function renderTeacherList() {
+      const container = document.getElementById('teacherListContainer');
+      const searchQuery = normalizeSpaces(document.getElementById('searchInput').value).toLowerCase();
+      const desigFilter = document.getElementById('filterDesignation').value;
+
+      const filtered = appState.teachers.filter(t => {
+        if (desigFilter && t.designation !== desigFilter) return false;
+        if (!searchQuery) return true;
+        if (t.name.toLowerCase().includes(searchQuery)) return true;
+        if (t.designation.toLowerCase().includes(searchQuery)) return true;
+        for (const d of WEEKDAY_NUMS) {
+          if ((t.schedule[d] || []).some(p => p.toLowerCase().includes(searchQuery))) return true;
+        }
+        return false;
+      });
+
+      // Update Print Button label dynamically based on active search/filter
+      const printBtnLabel = document.getElementById('printBtnLabel');
+      if (printBtnLabel) {
+        const isFiltered = Boolean(searchQuery || desigFilter);
+        printBtnLabel.textContent = isFiltered
+          ? `Print (${filtered.length})`
+          : `Print All (${appState.teachers.length})`;
+      }
+
+      if (appState.teachers.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border-2 border-dashed border-slate-200 p-8 text-center space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 mx-auto flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-slate-800">No Teachers Loaded Yet</h3>
+              <p class="text-xs text-slate-500 max-w-sm mx-auto mt-1">
+                Upload your Excel/CSV file containing the <strong>Tr_seperate</strong> tab (Days 1–6, P1–P8) or tap <strong>Add Teacher</strong>.
+              </p>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center">
+            <p class="text-sm font-semibold text-slate-600">No matching teachers found for "${escapeHtml(searchQuery || desigFilter)}".</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map((teacher, idx) => {
+        let totalPeriods = 0;
+        WEEKDAY_NUMS.forEach(d => {
+          (teacher.schedule[d] || []).forEach(p => { if (p) totalPeriods++; });
+        });
+
+        const rowsHtml = WEEKDAY_NUMS.map(d => {
+          const cells = (teacher.schedule[d] || ['', '', '', '', '', '', '', '']).map(cls => {
+            if (!cls) {
+              return `<td class="px-1.5 py-1.5 text-center text-slate-300 border-r border-slate-100 last:border-r-0">–</td>`;
+            }
+            return `<td class="px-1.5 py-1.5 text-center font-bold text-indigo-900 bg-indigo-50/60 border-r border-slate-100 last:border-r-0">${escapeHtml(cls)}</td>`;
+          }).join('');
+
+          return `
+            <tr class="border-t border-slate-100">
+              <td class="px-2 py-1.5 font-bold text-slate-700 bg-slate-50 border-r border-slate-200 sticky left-0 whitespace-nowrap">
+                Day ${d} <span class="text-[10px] font-medium text-slate-400">(${WEEKDAY_HELPER[d]})</span>
+              </td>
+              ${cells}
+            </tr>
+          `;
+        }).join('');
+
+        return `
+          <article id="card_${teacher.id}" class="teacher-card bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-bold text-slate-400">#${teacher.sno || (idx + 1)}</span>
+                  <h3 class="text-base font-bold text-slate-900 truncate">${escapeHtml(teacher.name)}</h3>
+                  ${teacher.designation ? `<span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-indigo-100 text-indigo-800">${escapeHtml(teacher.designation)}</span>` : ''}
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">${totalPeriods} assigned period${totalPeriods === 1 ? '' : 's'} / week</p>
+              </div>
+
+              <div class="no-print flex items-center gap-1.5 shrink-0">
+                <button onclick="printSingleTeacher('${teacher.id}')" title="Print This Teacher"
+                  class="p-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                  </svg>
+                </button>
+                <button onclick="openTeacherModal('${teacher.id}')" title="Edit Teacher"
+                  class="px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-slate-200 hover:border-indigo-200 text-xs font-bold flex items-center gap-1 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                  </svg>
+                  <span>Edit</span>
+                </button>
+                <button onclick="openDeleteModal('${teacher.id}')" title="Delete or Clear Timetable"
+                  class="p-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse min-w-[540px]">
+                <thead>
+                  <tr class="bg-slate-100/80 text-slate-600 font-bold">
+                    <th class="px-2 py-1.5 text-left border-r border-slate-200 sticky left-0 bg-slate-100 w-20">Day</th>
+                    ${PERIODS.map(p => `<th class="px-1.5 py-1.5 text-center border-r border-slate-200 last:border-r-0">${p}</th>`).join('')}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rowsHtml}
+                </tbody>
+              </table>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    /**
+     * ============================================================================
+     * PRINT TIMETABLES (FILTERED / SEARCHED OR ALL TEACHERS)
+     * ============================================================================
+     */
+    function printTimetables() {
+      if (appState.teachers.length === 0) {
+        showToast('No teachers available to print.', true);
+        return;
+      }
+
+      const cards = document.querySelectorAll('.teacher-card');
+      if (cards.length === 0) {
+        showToast('No matching teachers to print.', true);
+        return;
+      }
+
+      const rawSearch = normalizeSpaces(document.getElementById('searchInput').value);
+      const desigFilter = document.getElementById('filterDesignation').value;
+      const summaryParts = [];
+      if (rawSearch) summaryParts.push(`Search: "${rawSearch}"`);
+      if (desigFilter) summaryParts.push(`Designation: ${desigFilter}`);
+
+      document.getElementById('printFilterSummary').textContent = summaryParts.length > 0
+        ? `Filtered (${cards.length} Teacher${cards.length === 1 ? '' : 's'}) • ${summaryParts.join(' | ')}`
+        : `All Teachers (${cards.length} Total)`;
+      document.getElementById('printDateText').textContent = new Date().toLocaleDateString();
+
+      window.print();
+    }
+
+    function printSingleTeacher(teacherId) {
+      const teacher = appState.teachers.find(t => t.id === teacherId);
+      if (!teacher) return;
+
+      const allCards = document.querySelectorAll('.teacher-card');
+      allCards.forEach(c => {
+        if (c.id !== `card_${teacherId}`) c.classList.add('hidden');
+      });
+
+      document.getElementById('printFilterSummary').textContent = `Teacher: ${teacher.name}${teacher.designation ? ' (' + teacher.designation + ')' : ''}`;
+      document.getElementById('printDateText').textContent = new Date().toLocaleDateString();
+
+      const restoreCards = () => {
+        allCards.forEach(c => c.classList.remove('hidden'));
+        window.removeEventListener('afterprint', restoreCards);
+      };
+      window.addEventListener('afterprint', restoreCards);
+
+      window.print();
+      // Fallback restore in case afterprint does not fire on certain mobile browsers
+      setTimeout(restoreCards, 1000);
+    }
+
+    /**
+     * ============================================================================
+     * ADD / EDIT TEACHER MODAL & SMART DESIGNATION COMBO-BOX
+     * ============================================================================
+     */
+    function renderModalDaysGrid() {
+      const container = document.getElementById('modalDaysContainer');
+      container.innerHTML = WEEKDAY_NUMS.map(d => {
+        const inputsHtml = PERIODS.map((pLabel, pIdx) => `
+          <div class="flex flex-col">
+            <span class="text-[10px] font-bold text-slate-400 text-center mb-0.5">${pLabel}</span>
+            <input type="text" list="classDatalist"
+              data-day="${d}" data-period="${pIdx}"
+              onfocus="setActivePeriodCell(this)"
+              placeholder="–"
+              class="period-input w-full text-center px-1 py-2 text-xs font-bold uppercase bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" />
+          </div>
+        `).join('');
+
+        return `
+          <div class="p-2.5 rounded-xl border border-slate-200 bg-white">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-indigo-800">Day ${d} <span class="font-medium text-slate-400">(${WEEKDAY_HELPER[d]})</span></span>
+            </div>
+            <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+              ${inputsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setActivePeriodCell(inputEl) {
+      activePeriodInput = inputEl;
+      const d = inputEl.getAttribute('data-day');
+      const pIdx = parseInt(inputEl.getAttribute('data-period'), 10);
+      document.getElementById('activeCellIndicator').textContent = `Day ${d} (${WEEKDAY_HELPER[d]}) • ${PERIODS[pIdx]}`;
+    }
+
+    function renderClassSuggestionChips() {
+      const container = document.getElementById('classSuggestionChips');
+      if (!appState.classSuggestions.length) {
+        container.innerHTML = '<span class="text-xs text-slate-400">Type class names in boxes below; they will appear here automatically.</span>';
+        return;
+      }
+      container.innerHTML = appState.classSuggestions.map(cls => `
+        <button type="button" onclick="insertClassChip('${escapeHtml(cls)}')"
+          class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-600 hover:text-white text-indigo-900 border border-indigo-200 text-xs font-bold transition shadow-2xs">
+          ${escapeHtml(cls)}
+        </button>
+      `).join('');
+    }
+
+    function insertClassChip(cls) {
+      if (!activePeriodInput) {
+        activePeriodInput = document.querySelector('.period-input');
+      }
+      if (!activePeriodInput) return;
+
+      activePeriodInput.value = cls;
+      const allInputs = Array.from(document.querySelectorAll('.period-input'));
+      const currentIdx = allInputs.indexOf(activePeriodInput);
+      if (currentIdx >= 0 && currentIdx + 1 < allInputs.length) {
+        allInputs[currentIdx + 1].focus();
+      } else {
+        activePeriodInput.focus();
+      }
+    }
+
+    function showDesignationDropdown() {
+      filterDesignationDropdown();
+      document.getElementById('designationDropdown').classList.remove('hidden');
+    }
+
+    function toggleDesignationDropdown() {
+      const dd = document.getElementById('designationDropdown');
+      if (dd.classList.contains('hidden')) {
+        showDesignationDropdown();
+      } else {
+        dd.classList.add('hidden');
+      }
+    }
+
+    function filterDesignationDropdown() {
+      const dd = document.getElementById('designationDropdown');
+      const query = normalizeSpaces(document.getElementById('inputDesignation').value).toLowerCase();
+      const matches = appState.designations.filter(d => d.toLowerCase().includes(query));
+
+      let html = '';
+      if (matches.length > 0) {
+        html += matches.map(d => `
+          <button type="button" onclick="selectDesignationOption('${escapeHtml(d)}')"
+            class="w-full text-left px-3.5 py-2.5 text-sm font-medium text-slate-800 hover:bg-indigo-50 hover:text-indigo-700 border-b border-slate-100 last:border-b-0 flex items-center justify-between">
+            <span>${escapeHtml(d)}</span>
+            <span class="text-[10px] text-slate-400">Select</span>
+          </button>
+        `).join('');
+      }
+
+      const rawTyped = normalizeSpaces(document.getElementById('inputDesignation').value);
+      if (rawTyped && !appState.designations.some(d => d.toLowerCase() === rawTyped.toLowerCase())) {
+        html += `
+          <button type="button" onclick="selectDesignationOption('${escapeHtml(rawTyped)}')"
+            class="w-full text-left px-3.5 py-2.5 text-sm font-bold text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100 flex items-center gap-1.5">
+            <span>+ Use "${escapeHtml(rawTyped)}"</span>
+          </button>
+        `;
+      }
+
+      if (!html) {
+        html = '<div class="px-3.5 py-2.5 text-xs text-slate-400">Type a designation to add it</div>';
+      }
+
+      dd.innerHTML = html;
+    }
+
+    function selectDesignationOption(val) {
+      document.getElementById('inputDesignation').value = normalizeSpaces(val);
+      document.getElementById('designationDropdown').classList.add('hidden');
+    }
+
+    function openTeacherModal(teacherId = null) {
+      renderClassSuggestionChips();
+      document.getElementById('designationDropdown').classList.add('hidden');
+      activePeriodInput = null;
+      document.getElementById('activeCellIndicator').textContent = 'Tap any period box';
+
+      if (teacherId) {
+        const teacher = appState.teachers.find(t => t.id === teacherId);
+        if (!teacher) return;
+        document.getElementById('modalTitle').textContent = 'Update Teacher Timetable';
+        document.getElementById('editTeacherId').value = teacher.id;
+        document.getElementById('inputTeacherName').value = teacher.name;
+        document.getElementById('inputDesignation').value = teacher.designation;
+
+        document.querySelectorAll('.period-input').forEach(inp => {
+          const d = inp.getAttribute('data-day');
+          const p = parseInt(inp.getAttribute('data-period'), 10);
+          inp.value = (teacher.schedule[d] && teacher.schedule[d][p]) ? teacher.schedule[d][p] : '';
+        });
+      } else {
+        document.getElementById('modalTitle').textContent = 'Add New Teacher';
+        document.getElementById('editTeacherId').value = '';
+        document.getElementById('inputTeacherName').value = '';
+        document.getElementById('inputDesignation').value = '';
+        document.querySelectorAll('.period-input').forEach(inp => { inp.value = ''; });
+      }
+
+      document.getElementById('teacherModal').classList.remove('hidden');
+    }
+
+    function closeTeacherModal() {
+      document.getElementById('teacherModal').classList.add('hidden');
+    }
+
+    function copyDay1ToAllDays() {
+      const day1Values = [];
+      for (let p = 0; p < 8; p++) {
+        const inp = document.querySelector(`.period-input[data-day="1"][data-period="${p}"]`);
+        day1Values.push(inp ? inp.value : '');
+      }
+      ['2', '3', '4', '5', '6'].forEach(d => {
+        for (let p = 0; p < 8; p++) {
+          const inp = document.querySelector(`.period-input[data-day="${d}"][data-period="${p}"]`);
+          if (inp) inp.value = day1Values[p];
+        }
+      });
+      showToast('Copied Day 1 periods to Days 2–6!');
+    }
+
+    function clearModalPeriods() {
+      document.querySelectorAll('.period-input').forEach(inp => { inp.value = ''; });
+      showToast('Cleared all period boxes in form.');
+    }
+
+    function saveTeacherFromModal() {
+      const editId = document.getElementById('editTeacherId').value;
+      const cleanName = normalizeSpaces(document.getElementById('inputTeacherName').value);
+      const cleanDesig = normalizeSpaces(document.getElementById('inputDesignation').value);
+
+      if (!cleanName) {
+        showToast('Please enter the teacher name.', true);
+        document.getElementById('inputTeacherName').focus();
+        return;
+      }
+      if (!cleanDesig) {
+        showToast('Please select or type a designation.', true);
+        document.getElementById('inputDesignation').focus();
+        return;
+      }
+
+      // Add new designation to dropdown list (avoiding case-insensitive duplicates)
+      if (!appState.designations.some(d => d.toLowerCase() === cleanDesig.toLowerCase())) {
+        appState.designations.push(cleanDesig);
+      }
+
+      const schedule = createEmptySchedule();
+      const classSet = new Set(appState.classSuggestions);
+
+      document.querySelectorAll('.period-input').forEach(inp => {
+        const d = inp.getAttribute('data-day');
+        const p = parseInt(inp.getAttribute('data-period'), 10);
+        const val = normalizeSpaces(inp.value);
+        schedule[d][p] = val;
+        if (val) classSet.add(val);
+      });
+
+      appState.classSuggestions = Array.from(classSet);
+
+      if (!appState.templateInfo.hasUploadedFile && appState.teachers.length === 0) {
+        buildDefaultTemplateStructure();
+      }
+
+      if (editId) {
+        const idx = appState.teachers.findIndex(t => t.id === editId);
+        if (idx !== -1) {
+          appState.teachers[idx].name = cleanName;
+          appState.teachers[idx].designation = cleanDesig;
+          appState.teachers[idx].schedule = schedule;
+        }
+        showToast(`Updated ${cleanName}'s timetable!`);
+      } else {
+        appState.teachers.push({
+          id: 't_' + Date.now(),
+          sno: String(appState.teachers.length + 1),
+          name: cleanName,
+          designation: cleanDesig,
+          schedule
+        });
+        showToast(`Added ${cleanName} (${cleanDesig})!`);
+      }
+
+      closeTeacherModal();
+      refreshGlobalDatalists();
+      renderTeacherList();
+      updateHeaderStats();
+    }
+
+    /**
+     * ============================================================================
+     * DELETE / CLEAR TEACHER TIMETABLE
+     * ============================================================================
+     */
+    function openDeleteModal(teacherId) {
+      const teacher = appState.teachers.find(t => t.id === teacherId);
+      if (!teacher) return;
+      deleteTargetId = teacherId;
+      document.getElementById('deleteTargetName').textContent = `${teacher.name} (${teacher.designation || 'Teacher'})`;
+      document.getElementById('deleteModal').classList.remove('hidden');
+    }
+
+    function closeDeleteModal() {
+      deleteTargetId = null;
+      document.getElementById('deleteModal').classList.add('hidden');
+    }
+
+    function executeClearTimetableOnly() {
+      if (!deleteTargetId) return;
+      const teacher = appState.teachers.find(t => t.id === deleteTargetId);
+      if (teacher) {
+        teacher.schedule = createEmptySchedule();
+        showToast(`Cleared timetable for ${teacher.name}.`);
+      }
+      closeDeleteModal();
+      renderTeacherList();
+    }
+
+    function executeCompleteDeleteTeacher() {
+      if (!deleteTargetId) return;
+      const teacher = appState.teachers.find(t => t.id === deleteTargetId);
+      appState.teachers = appState.teachers.filter(t => t.id !== deleteTargetId);
+      appState.teachers.forEach((t, idx) => { t.sno = String(idx + 1); });
+
+      showToast(`Deleted ${teacher ? teacher.name : 'teacher'} completely.`);
+      closeDeleteModal();
+      renderTeacherList();
+      updateHeaderStats();
+    }
+
+    /**
+     * ============================================================================
+     * GENERATE EXCEL FILE WITH SINGLE 'Tr_seperate' TAB (IDENTICAL FORMAT)
+     * ============================================================================
+     */
+    function generateAndDownloadExcel() {
+      if (appState.teachers.length === 0) {
+        showToast('Add or upload at least one teacher before generating Excel.', true);
+        return;
+      }
+
+      try {
+        if (!appState.templateInfo.aoaTemplate || appState.templateInfo.aoaTemplate.length === 0) {
+          buildDefaultTemplateStructure();
+        }
+
+        const tpl = appState.templateInfo;
+        const outputAoa = [];
+        const outputMerges = [];
+
+        // 1. Copy top header rows verbatim
+        const topRowCount = Math.max(0, tpl.blockStartRow);
+        for (let r = 0; r < topRowCount; r++) {
+          outputAoa.push(tpl.aoaTemplate[r] ? [...tpl.aoaTemplate[r]] : []);
+        }
+
+        // Preserve merges inside the top header rows
+        (tpl.merges || []).forEach(m => {
+          if (m.e.r < topRowCount) {
+            outputMerges.push({ s: { r: m.s.r, c: m.s.c }, e: { r: m.e.r, c: m.e.c } });
+          }
+        });
+
+        // 2. Build teacher rows in exact uploaded format
+        if (tpl.layoutType === 'WIDE_HORIZONTAL') {
+          const { sno, name, designation, dayStartCols } = tpl.wideColMap;
+          appState.teachers.forEach((teacher, tIdx) => {
+            const row = tpl.sampleWideRow ? [...tpl.sampleWideRow] : [];
+            if (sno >= 0) row[sno] = Number(tIdx + 1);
+            if (name >= 0) row[name] = teacher.name;
+            if (designation >= 0) row[designation] = teacher.designation;
+
+            WEEKDAY_NUMS.forEach(d => {
+              const startC = dayStartCols[d];
+              if (startC !== undefined) {
+                const periods = teacher.schedule[d] || [];
+                for (let p = 0; p < 8; p++) {
+                  row[startC + p] = periods[p] || '';
+                }
+              }
+            });
+            outputAoa.push(row);
+          });
+        } else {
+          // Vertical Teacher Block Format (Days 1, 2, 3, 4, 5, 6)
+          const { sno, name, designation, day, p1 } = tpl.colMap;
+          const bHeight = Math.max(6, tpl.blockHeight || 6);
+          const dOffset = tpl.dayOffsetInBlock || 0;
+
+          // Identify merges within a single template block to replicate for every teacher
+          const blockRelativeMerges = (tpl.merges || []).filter(
+            m => m.s.r >= tpl.blockStartRow && m.e.r < (tpl.blockStartRow + bHeight)
+          ).map(m => ({
+            sr: m.s.r - tpl.blockStartRow,
+            sc: m.s.c,
+            er: m.e.r - tpl.blockStartRow,
+            ec: m.e.c
+          }));
+
+          appState.teachers.forEach((teacher, tIdx) => {
+            const currentBlockStartRow = outputAoa.length;
+
+            for (let br = 0; br < bHeight; br++) {
+              const templateRow = (tpl.sampleBlockAoa && tpl.sampleBlockAoa[br])
+                ? [...tpl.sampleBlockAoa[br]]
+                : [];
+
+              if (sno >= 0) templateRow[sno] = '';
+              if (name >= 0) templateRow[name] = '';
+              if (designation >= 0) templateRow[designation] = '';
+
+              if (br >= dOffset && (br - dOffset) < WEEKDAY_NUMS.length) {
+                const dayIdx = br - dOffset;
+                const dayNum = WEEKDAY_NUMS[dayIdx];
+                const rawLabel = (tpl.dayLabelsInSheet && tpl.dayLabelsInSheet[dayIdx])
+                  ? tpl.dayLabelsInSheet[dayIdx]
+                  : dayNum;
+
+                if (day >= 0) {
+                  templateRow[day] = /^\d+$/.test(String(rawLabel)) ? Number(rawLabel) : rawLabel;
+                }
+
+                // If original sheet repeated S.No / Name / Designation on every weekday row, replicate it
+                if (tpl.repeatInfoOnAllDays) {
+                  if (sno >= 0) templateRow[sno] = Number(tIdx + 1);
+                  if (name >= 0) templateRow[name] = teacher.name;
+                  if (designation >= 0) templateRow[designation] = teacher.designation;
+                }
+
+                const periods = teacher.schedule[dayNum] || [];
+                for (let p = 0; p < 8; p++) {
+                  templateRow[p1 + p] = periods[p] || '';
+                }
+              }
+
+              outputAoa.push(templateRow);
+            }
+
+            // Ensure S.No, Teacher Name, and Designation are set on the primary row
+            const targetInfoRow = currentBlockStartRow + dOffset;
+            if (sno >= 0) outputAoa[targetInfoRow][sno] = Number(tIdx + 1);
+            if (name >= 0) outputAoa[targetInfoRow][name] = teacher.name;
+            if (designation >= 0) outputAoa[targetInfoRow][designation] = teacher.designation;
+
+            blockRelativeMerges.forEach(rm => {
+              outputMerges.push({
+                s: { r: currentBlockStartRow + rm.sr, c: rm.sc },
+                e: { r: currentBlockStartRow + rm.er, c: rm.ec }
+              });
+            });
+          });
+        }
+
+        // 3. Create workbook with ONLY ONE sheet named 'Tr_seperate'
+        const newWb = XLSX.utils.book_new();
+        const newWs = XLSX.utils.aoa_to_sheet(outputAoa);
+
+        if (outputMerges.length > 0) newWs['!merges'] = outputMerges;
+        if (tpl.cols && tpl.cols.length > 0) newWs['!cols'] = tpl.cols;
+
+        XLSX.utils.book_append_sheet(newWb, newWs, 'Tr_seperate');
+
+        const outFileName = appState.fileName
+          ? appState.fileName.replace(/\.(xlsx|xls|csv)$/i, '') + '_Updated.xlsx'
+          : 'Timetable_Tr_seperate.xlsx';
+
+        XLSX.writeFile(newWb, outFileName);
+        showToast('Downloaded Excel with single "Tr_seperate" tab!');
+      } catch (err) {
+        console.error(err);
+        showToast('Error generating Excel file.', true);
+      }
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
